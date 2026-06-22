@@ -205,6 +205,26 @@ static void charreplace(char *s, char rep, char repby) {
   }
 }
 
+/* normalizes a DOS path into a host path and, on non-FAT filesystems,
+ * resolves each component case-insensitively. */
+static int hostpath(char *path, unsigned char fatflag, int flags) {
+  lostring(path, -1);
+  charreplace(path, '\\', '/');
+  if ((fatflag == 0) && (resolvepath(path, flags) != 0)) return(-1);
+  return(0);
+}
+
+/* extracts the last path component into dst */
+static void basenamecpy(char *dst, int dstsz, char *path) {
+  char *base = path;
+  int i;
+  for (i = 0; path[i] != 0; i++) {
+    if (path[i] == '/') base = path + i + 1;
+  }
+  strncpy(dst, base, dstsz - 1);
+  dst[dstsz - 1] = 0;
+}
+
 
 static int process(struct struct_answcache *answer, unsigned char *reqbuff, int reqbufflen, unsigned char *mymac, char **rootarray) {
   int query, reqdrv, reqflags;
@@ -321,9 +341,12 @@ static int process(struct struct_answcache *answer, unsigned char *reqbuff, int 
     /* */
     /* explode the full "\DIR\FILE????.???" search path into directory and mask */
     explodepath(directory + offset, filemask, (char *)reqbuff + 1, reqbufflen - 1);
-    lostring(directory + offset, -1);
     lostring(filemask, -1);
-    charreplace(directory, '\\', '/');
+    if (hostpath(directory, drivesfat[reqdrv], 0) != 0) {
+      DBG("FindFirst path resolution failed for '%s'\n", directory);
+      *ax = 0x12;
+      return(60);
+    }
     /* */
     filename2fcb(filemaskfcb, filemask);
     DBG("FindFirst in '%s'\nfilemask: '%s' (FCB '%s')\nattribs: 0x%2X\n", directory, filemask, pfcb(filemaskfcb), fattr);
@@ -392,8 +415,10 @@ static int process(struct struct_answcache *answer, unsigned char *reqbuff, int 
     /* explode the full "\DIR\FILE????.???" search path into directory and mask */
     memcpy(directory + offset, (char *)reqbuff, reqbufflen);
     directory[offset + reqbufflen] = 0;
-    lostring(directory + offset, -1);
-    charreplace(directory, '\\', '/');
+    if (hostpath(directory, drivesfat[reqdrv], query == AL_MKDIR ? RESOLVE_MAYMISS_LAST : 0) != 0) {
+      *ax = 3;
+      return(60);
+    }
     if (query == AL_MKDIR) {
       DBG("MKDIR '%s'\n", directory);
       if (makedir(directory) != 0) {
@@ -413,8 +438,10 @@ static int process(struct struct_answcache *answer, unsigned char *reqbuff, int 
     offset = sprintf(directory, "%s/", root);
     memcpy(directory + offset, (char *)reqbuff, reqbufflen);
     directory[offset + reqbufflen] = 0;
-    lostring(directory + offset, -1);
-    charreplace(directory, '\\', '/');
+    if (hostpath(directory, drivesfat[reqdrv], 0) != 0) {
+      *ax = 3;
+      return(60);
+    }
     DBG("CHDIR '%s'\n", directory);
     /* try to chdir to this dir - if works, then we're good */
     if (changedir(directory) != 0) {
@@ -435,13 +462,12 @@ static int process(struct struct_answcache *answer, unsigned char *reqbuff, int 
     offset = sprintf(fname, "%s/", root);
     memcpy(fname + offset, (char *)reqbuff + 1, reqbufflen - 1);
     fname[offset + reqbufflen - 1] = 0;
-    lostring(fname + offset, -1);
-    charreplace(fname, '\\', '/');
-    DBG("SETATTR [file: '%s', attr: 0x%02X]\n", fname, fattr);
-    /* set attr, but only if drive is FAT */
-    if (drivesfat[reqdrv] != 0) {
-      if (setitemattr(fname, fattr) != 0) *ax = 2;
+    if (hostpath(fname, drivesfat[reqdrv], 0) != 0) {
+      *ax = 2;
+      return(60);
     }
+    DBG("SETATTR [file: '%s', attr: 0x%02X]\n", fname, fattr);
+    if (setitemattr(fname, fattr, drivesfat[reqdrv]) != 0) *ax = 2;
   } else if ((query == AL_GETATTR) && (reqbufflen > 0)) { /* AL_GETATTR (0x0F) */
     char fname[512];
     int offset;
@@ -450,8 +476,10 @@ static int process(struct struct_answcache *answer, unsigned char *reqbuff, int 
     offset = sprintf(fname, "%s/", root);
     memcpy(fname + offset, (char *)reqbuff, reqbufflen);
     fname[offset + reqbufflen] = 0;
-    lostring(fname + offset, -1);
-    charreplace(fname, '\\', '/');
+    if (hostpath(fname, drivesfat[reqdrv], 0) != 0) {
+      *ax = 2;
+      return(60);
+    }
     DBG("GETATTR on file: '%s' (fatflag=%d)\n", fname, drivesfat[reqdrv]);
     /* */
     if (getitemattr(fname, &fprops, drivesfat[reqdrv]) == 0xFF) {
@@ -480,12 +508,16 @@ static int process(struct struct_answcache *answer, unsigned char *reqbuff, int 
     if (reqbufflen > fn1len) {
       memcpy(fn1 + offset, reqbuff + 1, fn1len);
       fn1[fn1len + offset] = 0;
-      lostring(fn1 + offset, -1);
-      charreplace(fn1, '\\', '/');
+      if (hostpath(fn1, drivesfat[reqdrv], 0) != 0) {
+        *ax = 2;
+        return(60);
+      }
       memcpy(fn2 + offset, reqbuff + 1 + fn1len, fn2len);
       fn2[fn2len + offset] = 0;
-      lostring(fn2 + offset, -1);
-      charreplace(fn2, '\\', '/');
+      if (hostpath(fn2, drivesfat[reqdrv], RESOLVE_MAYMISS_LAST) != 0) {
+        *ax = 3;
+        return(60);
+      }
       DBG("RENAME src='%s' dst='%s'\n", fn1, fn2);
       /* if fn2 destination exists, abort with errcode=5 (as does MS-DOS 5) */
       if (getitemattr(fn2, NULL, 0) != 0xff) {
@@ -505,8 +537,10 @@ static int process(struct struct_answcache *answer, unsigned char *reqbuff, int 
     offset = sprintf(fullpathname, "%s/", root);
     memcpy(fullpathname + offset, reqbuff, reqbufflen);
     fullpathname[reqbufflen + offset] = 0;
-    lostring(fullpathname + offset, -1);
-    charreplace(fullpathname, '\\', '/');
+    if (hostpath(fullpathname, drivesfat[reqdrv], RESOLVE_MAYMISS_LAST) != 0) {
+      *ax = 2;
+      return(60);
+    }
     DBG("DELETE '%s'\n", fullpathname);
     /* is it read-only? */
     if (getitemattr(fullpathname, NULL, drivesfat[reqdrv]) & 1) {
@@ -531,14 +565,20 @@ static int process(struct struct_answcache *answer, unsigned char *reqbuff, int 
     offset = sprintf(fullpathname, "%s/", root);
     memcpy(fullpathname + offset, reqbuff + 6, reqbufflen - 6);
     fullpathname[reqbufflen + offset - 6] = 0;
-    lostring(fullpathname + offset, -1);
-    charreplace(fullpathname, '\\', '/');
+    if (hostpath(fullpathname, drivesfat[reqdrv], RESOLVE_MAYMISS_LAST) != 0) {
+      *ax = 3;
+      return(60);
+    }
     /* compute directory and 'search mask' */
     offset = sprintf(directory, "%s/", root);
     explodepath(directory + offset, fname, (char *)reqbuff+6, reqbufflen-6);
-    lostring(directory + offset, -1);
+    if (hostpath(directory, drivesfat[reqdrv], 0) != 0) {
+      DBG("open/create/spop failed because directory does not exist\n");
+      *ax = 3;
+      return(60);
+    }
     lostring(fname, -1);
-    charreplace(directory, '\\', '/');
+    basenamecpy(fname, sizeof(fname), fullpathname);
     /* does the directory exist? */
     if (changedir(directory) != 0) {
       DBG("open/create/spop failed because directory does not exist\n");

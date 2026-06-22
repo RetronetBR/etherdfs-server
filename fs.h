@@ -25,6 +25,9 @@ struct fileprops {
 #define FFILE_ISROOT 1
 #define FFILE_ISFAT  2
 
+/* flags used with resolvepath() */
+#define RESOLVE_MAYMISS_LAST 1
+
 /* returns the "start sector" of a filesystem item (file or directory).
  * returns 0xffff on error */
 unsigned short getitemss(char *f);
@@ -37,13 +40,17 @@ char upchar(char c);
 /* translates a filename string into a fcb-style block ("FILE0001TXT") */
 void filename2fcb(char *d, char *s);
 
+/* resolves a path against the host filesystem using DOS-like case-insensitive
+ * matching for each component. returns 0 on success, non-zero otherwise. */
+int resolvepath(char *path, int flags);
+
 /* provides DOS-like attributes for item i, as well as size, filling fprops
  * accordingly. returns item's attributes or 0xff on error.
  * DOS attr flags: 1=RO 2=HID 4=SYS 8=VOL 16=DIR 32=ARCH 64=DEVICE */
 unsigned char getitemattr(char *i, struct fileprops *fprops, unsigned char isfat);
 
 /* set attributes fattr on file i. returns 0 on success, non-zero otherwise. */
-int setitemattr(char *i, unsigned char fattr);
+int setitemattr(char *i, unsigned char fattr, unsigned char isfat);
 
 /* searches for file matching template tmpl in directory dss (dss is the starting sector of the directory, as obtained via getitemss) with attribute attr, fills 'out' with the nth match. returns 0 on success, non-zero otherwise. */
 int findfile(struct fileprops *f, unsigned short dss, char *tmpl, unsigned char attr, unsigned short *fpos, int flags);

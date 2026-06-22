@@ -164,6 +164,93 @@ static int matchfile2mask(char *msk, char *fil) {
   return(0);
 }
 
+/* compares path components using DOS-like ASCII case folding */
+static int pathcasecmp(char *s1, char *s2) {
+  while ((*s1 != 0) && (*s2 != 0)) {
+    if (upchar(*s1) != upchar(*s2)) return(-1);
+    s1++;
+    s2++;
+  }
+  if ((*s1 == 0) && (*s2 == 0)) return(0);
+  return(-1);
+}
+
+/* returns a best-effort DOS attribute mapping from POSIX mode bits */
+static unsigned char mode2attr(mode_t mode) {
+  unsigned char attr = FAT_ARC;
+  if (S_ISDIR(mode)) attr = FAT_DIR;
+  if ((mode & (S_IWUSR | S_IWGRP | S_IWOTH)) == 0) attr |= FAT_RO;
+  return(attr);
+}
+
+/* resolves a path component-by-component using case-insensitive matching.
+ * the last component may be left unresolved when RESOLVE_MAYMISS_LAST is set. */
+int resolvepath(char *path, int flags) {
+  char resolved[1024];
+  char component[NAME_MAX + 1];
+  char match[NAME_MAX + 1];
+  char *src, *tail;
+  int complen, matched, exact;
+  DIR *dp;
+  struct dirent *diridx;
+
+  if (path[0] != '/') return(-1);
+  resolved[0] = '/';
+  resolved[1] = 0;
+  src = path + 1;
+
+  while (*src != 0) {
+    while (*src == '/') src++;
+    if (*src == 0) break;
+
+    tail = src;
+    while ((*tail != 0) && (*tail != '/')) tail++;
+    complen = tail - src;
+    if (complen > NAME_MAX) return(-1);
+    memcpy(component, src, complen);
+    component[complen] = 0;
+
+    dp = opendir(resolved);
+    if (dp == NULL) return(-1);
+    matched = 0;
+    exact = 0;
+    while ((diridx = readdir(dp)) != NULL) {
+      if (strcmp(diridx->d_name, component) == 0) {
+        strncpy(match, diridx->d_name, sizeof(match) - 1);
+        match[sizeof(match) - 1] = 0;
+        exact = 1;
+        matched = 1;
+        break;
+      }
+      if (pathcasecmp(diridx->d_name, component) == 0) {
+        if (matched != 0) {
+          matched = -1;
+          break;
+        }
+        strncpy(match, diridx->d_name, sizeof(match) - 1);
+        match[sizeof(match) - 1] = 0;
+        matched = 1;
+      }
+    }
+    closedir(dp);
+
+    if (matched < 0) return(-1);
+    if ((matched == 0) && ((*tail == 0) && ((flags & RESOLVE_MAYMISS_LAST) != 0))) {
+      strncpy(match, component, sizeof(match) - 1);
+      match[sizeof(match) - 1] = 0;
+      matched = 1;
+    }
+    if ((matched == 0) || ((exact == 0) && (matched < 0))) return(-1);
+
+    if ((resolved[0] != '/') || (resolved[1] != 0)) strcat(resolved, "/");
+    strcat(resolved, match);
+    src = tail;
+  }
+
+  strcpy(path, resolved);
+  return(0);
+}
+
 
 /* provides DOS-like attributes for item i, as well as size, filling fprops
  * accordingly. returns item's attributes or 0xff on error.
@@ -188,13 +275,18 @@ unsigned char getitemattr(char *i, struct fileprops *fprops, unsigned char fatfl
   }
   /* is this is a directory? */
   if (S_ISDIR(statbuf.st_mode)) {
-    if (fprops != NULL) fprops->fattr = 16;
-    return(16);
+    unsigned char attr = mode2attr(statbuf.st_mode);
+    if (fprops != NULL) fprops->fattr = attr;
+    return(attr);
   }
   /* not a directory, set size */
   if (fprops != NULL) fprops->fsize = statbuf.st_size;
-  /* if not a FAT drive, return a fake attribute of 0x20 (archive) */
-  if (fatflag == 0) return(0x20);
+  /* if not a FAT drive, map POSIX permissions to the DOS readonly bit */
+  if (fatflag == 0) {
+    unsigned char attr = mode2attr(statbuf.st_mode);
+    if (fprops != NULL) fprops->fattr = attr;
+    return(attr);
+  }
   /* try to fetch DOS attributes by calling the FAT IOCTL API */
   fd = open(i, O_RDONLY);
   if (fd == -1) return(0xff);
@@ -210,13 +302,31 @@ unsigned char getitemattr(char *i, struct fileprops *fprops, unsigned char fatfl
 }
 
 /* set attributes fattr on file i. returns 0 on success, non-zero otherwise. */
-int setitemattr(char *i, unsigned char fattr) {
+int setitemattr(char *i, unsigned char fattr, unsigned char fatflag) {
   int fd, res;
-  fd = open(i, O_RDONLY);
-  if (fd == -1) return(-1);
-  res = ioctl(fd, FAT_IOCTL_SET_ATTRIBUTES, &fattr);
-  close(fd);
-  if (res < 0) return(-1);
+  if (fatflag != 0) {
+    fd = open(i, O_RDONLY);
+    if (fd == -1) return(-1);
+    res = ioctl(fd, FAT_IOCTL_SET_ATTRIBUTES, &fattr);
+    close(fd);
+    if (res < 0) return(-1);
+    return(0);
+  }
+
+  {
+    struct stat statbuf;
+    mode_t newmode;
+    if (stat(i, &statbuf) != 0) return(-1);
+    newmode = statbuf.st_mode;
+    if ((fattr & FAT_RO) != 0) {
+      newmode &= ~(S_IWUSR | S_IWGRP | S_IWOTH);
+    } else {
+      if ((newmode & S_IRUSR) != 0) newmode |= S_IWUSR;
+      if ((newmode & S_IRGRP) != 0) newmode |= S_IWGRP;
+      if ((newmode & S_IROTH) != 0) newmode |= S_IWOTH;
+    }
+    if (chmod(i, newmode) != 0) return(-1);
+  }
   return(0);
 }
 
@@ -312,10 +422,8 @@ int createfile(struct fileprops *f, char *d, char *fn, unsigned char attr, unsig
   fd = fopen(fullpath, "wb");
   if (fd == NULL) return(-1);
   fclose(fd);
-  /* set attribs (only if FAT drive) */
-  if (fatflag != 0) {
-    if (setitemattr(fullpath, attr) != 0) fprintf(stderr, "Error: failed to set attribute %02Xh to '%s'\n", attr, fullpath);
-  }
+  /* apply requested attributes */
+  if (setitemattr(fullpath, attr, fatflag) != 0) fprintf(stderr, "Error: failed to set attribute %02Xh to '%s'\n", attr, fullpath);
   /* collect and set attributes */
   getitemattr(fullpath, f, fatflag);
   return(0);
@@ -337,7 +445,7 @@ unsigned long long diskinfo(char *path, unsigned long long *dfree) {
 
 /* try to create directory, return 0 on success, non-zero otherwise */
 int makedir(char *d) {
-  return(mkdir(d, 0));
+  return(mkdir(d, 0777));
 }
 
 /* try to remove directory, return 0 on success, non-zero otherwise */

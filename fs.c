@@ -179,7 +179,7 @@ static int pathcasecmp(char *s1, char *s2) {
 static unsigned char mode2attr(mode_t mode) {
   unsigned char attr = FAT_ARC;
   if (S_ISDIR(mode)) attr = FAT_DIR;
-  if ((mode & (S_IWUSR | S_IWGRP | S_IWOTH)) == 0) attr |= FAT_RO;
+  if ((mode & S_IWUSR) == 0) attr |= FAT_RO;
   return(attr);
 }
 
@@ -223,13 +223,10 @@ int resolvepath(char *path, int flags) {
         break;
       }
       if (pathcasecmp(diridx->d_name, component) == 0) {
-        if (matched != 0) {
-          matched = -1;
-          break;
-        }
+        if (matched != 0) matched = -1;
         strncpy(match, diridx->d_name, sizeof(match) - 1);
         match[sizeof(match) - 1] = 0;
-        matched = 1;
+        if (matched == 0) matched = 1;
       }
     }
     closedir(dp);
@@ -319,11 +316,9 @@ int setitemattr(char *i, unsigned char fattr, unsigned char fatflag) {
     if (stat(i, &statbuf) != 0) return(-1);
     newmode = statbuf.st_mode;
     if ((fattr & FAT_RO) != 0) {
-      newmode &= ~(S_IWUSR | S_IWGRP | S_IWOTH);
+      newmode &= ~S_IWUSR;
     } else {
-      if ((newmode & S_IRUSR) != 0) newmode |= S_IWUSR;
-      if ((newmode & S_IRGRP) != 0) newmode |= S_IWGRP;
-      if ((newmode & S_IROTH) != 0) newmode |= S_IWOTH;
+      newmode |= S_IRUSR | S_IWUSR;
     }
     if (chmod(i, newmode) != 0) return(-1);
   }
@@ -422,8 +417,9 @@ int createfile(struct fileprops *f, char *d, char *fn, unsigned char attr, unsig
   fd = fopen(fullpath, "wb");
   if (fd == NULL) return(-1);
   fclose(fd);
-  /* apply requested attributes */
-  if (setitemattr(fullpath, attr, fatflag) != 0) fprintf(stderr, "Error: failed to set attribute %02Xh to '%s'\n", attr, fullpath);
+  /* On non-FAT filesystems, preserve the mode selected by open() and umask.
+   * Applying read-only here would prevent writes through the returned handle. */
+  if ((fatflag != 0) && (setitemattr(fullpath, attr, fatflag) != 0)) fprintf(stderr, "Error: failed to set attribute %02Xh to '%s'\n", attr, fullpath);
   /* collect and set attributes */
   getitemattr(fullpath, f, fatflag);
   return(0);

@@ -1,6 +1,7 @@
 #
 # ethersrv-linux makefile for Linux (GCC)
-# http://etherdfs.sourceforge.net
+# Maintained fork: https://github.com/RetronetBR/etherdfs-server
+# Original project: https://mateusz.fr/etherdfs/
 #
 # Copyright (C) 2017, 2018 Mateusz Viste
 #

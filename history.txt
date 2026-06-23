@@ -1,5 +1,20 @@
 History file of ethersrv-linux
 
+0.9.0 (20260623):
+ - modifications by Mário Nunes (retronet.com.br),
+ - established https://github.com/RetronetBR/etherdfs-server as the maintained
+   community repository for this server fork,
+ - added case-insensitive, component-by-component DOS path resolution on
+   non-FAT filesystems,
+ - applied path resolution consistently to file and directory operations,
+ - mapped the DOS read-only attribute to the POSIX owner-write permission on
+   non-FAT filesystems,
+ - preserved the permissions selected by open() and the process umask for
+   files created by DOS clients,
+ - fixed directory creation on non-FAT filesystems by using mode 0777 subject
+   to the process umask,
+ - kept EtherDFS protocol version 2 for compatibility with existing clients.
+
 20180203:
  - fixed file truncation when writing to offset 0 (patch by Peter De Wachter),
  - added the '-f' option (patch by Philip Linde),

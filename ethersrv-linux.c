@@ -2,7 +2,8 @@
  * ethersrv-linux is serving files through the EtherDFS protocol. Runs on
  * Linux.
  *
- * http://etherdfs.sourceforge.net
+ * Maintained fork: https://github.com/RetronetBR/etherdfs-server
+ * Original project: https://mateusz.fr/etherdfs/
  *
  * ethersrv-linux is distributed under the terms of the MIT License, as listed
  * below.
@@ -51,7 +52,7 @@
 #include "lock.h"
 
 /* program version */
-#define PVER "20170415"
+#define PVER "0.9.0"
 
 /* protocol version (single byte, must be in sync with etherdfs) */
 #define PROTOVER 2
@@ -831,7 +832,7 @@ static unsigned short bsdsum(unsigned char *ptr, unsigned short l) {
 
 static void help(void) {
   printf("ethersrv-linux version " PVER " | Copyright (C) 2017, 2018 Mateusz Viste\n"
-         "http://etherdfs.sourceforge.net\n"
+         "https://github.com/RetronetBR/etherdfs-server\n"
          "\n"
          "usage: ethersrv-linux [options] interface rootpath1 [rootpath2] ... [rootpathN]\n"
          "\n"

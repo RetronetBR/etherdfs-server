@@ -1,6 +1,11 @@
 
-            ethersrv-linux Copyright (C) 2017, 2018 Mateusz Viste
-                       http://etherdfs.sourceforge.net
+                         ethersrv-linux 0.9.0
+              Copyright (C) 2017, 2018 Mateusz Viste
+           Modifications (C) 2026 Mário Nunes (retronet.com.br)
+          https://github.com/RetronetBR/etherdfs-server
+
+This is a maintained community fork of the original EtherDFS Linux server.
+Original project reference: https://mateusz.fr/etherdfs/
 
 
 ethersrv-linux is an implementation of EtherSRV for Linux. It allows a Linux
@@ -35,12 +40,11 @@ available options:
 
 
 Notes:
- * it is HIGHLY recommended to run ethersrv-linux over a FAT filesystem.
-   Other file systems might work, too, but FAT attributes will be unavailable
-   and DOS might get puzzled with upper/lower case filenames. The presence
-   and/or order of '.' and '..' directory entries might also end up being
-   unusual, possibly confusing applications that rely on the assumption that
-   both these entries are first in non-root directories.
+ * Version 0.9.0 resolves DOS paths case-insensitively on non-FAT filesystems
+   and maps the DOS read-only attribute to the POSIX owner-write permission.
+   FAT is still the closest match for DOS semantics. Other filesystems cannot
+   represent every DOS attribute exactly, and the presence and/or order of
+   '.' and '..' directory entries may differ from DOS expectations.
  * some Linux distributions treat FAT volumes in a case-sensitive way by
    default. Such behavior leads to troubles when used by DOS (through
    EtherDFS). I tested two Linux modules for FAT support: 'msdos' and 'vfat'.

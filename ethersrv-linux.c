@@ -52,7 +52,7 @@
 #include "lock.h"
 
 /* program version */
-#define PVER "0.9.0"
+#define PVER "0.9.1"
 
 /* protocol version (single byte, must be in sync with etherdfs) */
 #define PROTOVER 2
@@ -219,11 +219,15 @@ static int hostpath(char *path, unsigned char fatflag, int flags) {
 static void basenamecpy(char *dst, int dstsz, char *path) {
   char *base = path;
   int i;
+  size_t baselen;
   for (i = 0; path[i] != 0; i++) {
     if (path[i] == '/') base = path + i + 1;
   }
-  strncpy(dst, base, dstsz - 1);
-  dst[dstsz - 1] = 0;
+  if (dstsz <= 0) return;
+  baselen = strlen(base);
+  if (baselen >= (size_t)dstsz) baselen = (size_t)dstsz - 1;
+  memcpy(dst, base, baselen);
+  dst[baselen] = 0;
 }
 
 
@@ -832,6 +836,7 @@ static unsigned short bsdsum(unsigned char *ptr, unsigned short l) {
 
 static void help(void) {
   printf("ethersrv-linux version " PVER " | Copyright (C) 2017, 2018 Mateusz Viste\n"
+	 "Modifications © 2026 Mário Nunes (retronet.com.br)\n"
          "https://github.com/RetronetBR/etherdfs-server\n"
          "\n"
          "usage: ethersrv-linux [options] interface rootpath1 [rootpath2] ... [rootpathN]\n"
@@ -957,7 +962,7 @@ int main(int argc, char **argv) {
     FD_ZERO(&fdset);
     FD_SET(sock, &fdset);
     /* wait for something to happen on my socket */
-    select(sock + 1, &fdset, NULL, &fdset, &stimeout);
+    select(sock + 1, &fdset, NULL, NULL, &stimeout);
     len = recv(sock, buff, sizeof(buff), MSG_DONTWAIT);
     if (len < 60) continue; /* restart if less than 60 bytes or negative */
     /* validate this is for me (or broadcast) */

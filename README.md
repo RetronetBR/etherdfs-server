@@ -1,6 +1,6 @@
 # etherdfs-server
 
-EtherDFS Linux server 0.9.0. The original project was migrated from
+EtherDFS Linux server 0.9.1. The original project was migrated from
 SourceForge and is distributed under the MIT License.
 
 _Copyright © 2017, 2018 Mateusz Viste_
@@ -22,9 +22,14 @@ https://mateusz.fr/etherdfs/
 
 EtherDFS is a client/server filesystem that allows a modern Linux host (the server) to easily share files with an old PC running DOS. The client is a __TSR for DOS__, also [available on Github](https://github.com/BrianHoldsworth/etherdfs-client). The basic functionality is to map a drive from the server to a local DOS drive letter, using raw Ethernet frames to communicate. It can be used in place of obsolete DOS-to-DOS file sharing applications like [Laplink](https://books.google.com/books?id=kggOZ4-YEKUC&pg=PA92#v=onepage&q&f=false).
 
-Version 0.9.0 is the version of this server fork; it is independent of the DOS
+Version 0.9.1 is the version of this server fork; it is independent of the DOS
 client's version number. It remains compatible with EtherDFS protocol version
 2 and existing clients.
+
+### Changes in 0.9.1
+
+- Removes GCC warnings caused by overlapping `select()` descriptor sets and a
+  potentially truncated basename copy.
 
 ### Changes in 0.9.0
 

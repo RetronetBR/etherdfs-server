@@ -64,3 +64,38 @@ Raw disk images of FAT partitions can also be used easily via the Linux `loop de
 mount -t msdos -o loop,uid={your_uid},gid={your_gid} fat_disk.img /mnt/c_drive
 ```
 Using a mount command like this, you can copy whatever disk contents you need into your disk image, then share that disk image to the DOS client with maximal compatibility. Many DOS applications will run fine and at reasonable speed from the shared/mapped drive.
+
+### Local scripts and systemd
+
+This repository includes two small local helpers at the top level:
+
+- `start.sh` starts `ethersrv-linux` in the background and stores a PID file in `/tmp/ethersrv-linux.pid`.
+- `stop.sh` stops the running instance using that PID file, with a fallback to `pkill`.
+
+It also includes systemd assets under `systemd/`:
+
+- `systemd/ethersrv-linux.service`
+- `systemd/ethersrv-linux-start`
+- `systemd/ethersrv-linux-stop`
+
+The service file expects the wrappers to be installed as `/usr/local/libexec/ethersrv-linux-start` and `/usr/local/libexec/ethersrv-linux-stop`. A typical install flow is:
+
+```sh
+sudo install -m 0755 ethersrv-linux /usr/local/bin/ethersrv-linux
+sudo install -m 0755 systemd/ethersrv-linux-start /usr/local/libexec/ethersrv-linux-start
+sudo install -m 0755 systemd/ethersrv-linux-stop /usr/local/libexec/ethersrv-linux-stop
+sudo install -m 0644 systemd/ethersrv-linux.service /etc/systemd/system/ethersrv-linux.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now ethersrv-linux
+```
+
+Set `/etc/default/ethersrv-linux` with values such as:
+
+```sh
+ETHERSRV_IFACE=eth0
+ETHERSRV_ROOTS="/mnt/c_drive /mnt/d_drive"
+ETHERSRV_BIN=/usr/local/bin/ethersrv-linux
+ETHERSRV_PIDFILE=/run/ethersrv-linux.pid
+```
+
+You can also use `start.sh` and `stop.sh` directly for local testing.

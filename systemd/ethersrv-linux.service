@@ -1,0 +1,19 @@
+[Unit]
+Description=EtherDFS Linux Server
+Documentation=https://github.com/RetronetBR/etherdfs-server
+After=network.target
+
+[Service]
+Type=forking
+User=root
+Group=root
+EnvironmentFile=-/etc/default/ethersrv-linux
+ExecStart=/usr/local/libexec/ethersrv-linux-start
+ExecStop=/usr/local/libexec/ethersrv-linux-stop
+PIDFile=/run/ethersrv-linux.pid
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

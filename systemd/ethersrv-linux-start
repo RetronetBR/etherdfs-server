@@ -1,0 +1,32 @@
+#!/bin/sh
+#
+# Wrapper intended to be installed as /usr/local/libexec/ethersrv-linux-start.
+# It launches ethersrv-linux as a backgrounded process and stores its PID in
+# /run/ethersrv-linux.pid so systemd can track the service.
+#
+
+set -eu
+
+BIN=${ETHERSRV_BIN:-/usr/local/bin/ethersrv-linux}
+PIDFILE=${ETHERSRV_PIDFILE:-/run/ethersrv-linux.pid}
+IFACE=${ETHERSRV_IFACE:-}
+ROOTS=${ETHERSRV_ROOTS:-}
+
+if [ -z "$IFACE" ] || [ -z "$ROOTS" ]; then
+  echo "ETHERSRV_IFACE and ETHERSRV_ROOTS must be set in /etc/default/ethersrv-linux" >&2
+  exit 1
+fi
+
+if [ -f "$PIDFILE" ]; then
+  oldpid=$(cat "$PIDFILE" 2>/dev/null || true)
+  if [ -n "${oldpid:-}" ] && kill -0 "$oldpid" 2>/dev/null; then
+    echo "ethersrv-linux already running with PID $oldpid" >&2
+    exit 1
+  fi
+fi
+
+set -- $ROOTS
+"$BIN" -f "$IFACE" "$@" &
+pid=$!
+printf '%s\n' "$pid" > "$PIDFILE"
+echo "ethersrv-linux started with PID $pid"

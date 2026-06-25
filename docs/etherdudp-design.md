@@ -11,7 +11,7 @@ The Retronet model is:
 ```text
 MS-DOS RTNDFS client
   -> UDP/IP
-  -> rtnedfsd
+  -> etherdudp
   -> EtherDFS filesystem core
   -> Linux directory
 ```
@@ -22,7 +22,7 @@ So the new service is not a VPN and not PPP. It is a small Retronet transport fo
 
 ARP maps IPv4 addresses to MAC addresses on a local Ethernet segment. In this design, the client already reaches the server over IP/UDP, so the server does not need to inject anything into ARP.
 
-Instead, `rtnedfsd` keeps a Retronet session table:
+Instead, `etherdudp` keeps a Retronet session table:
 
 ```text
 session_id | user/token | client_mac | udp_endpoint | allowed_drives
@@ -63,8 +63,8 @@ Packet types:
 
 This branch intentionally contains only a readable skeleton:
 
-- `rtnedfsd.c`: UDP listener, packet parser, session placeholder, HELLO/PING handling, and clear TODOs.
-- `Makefile`: builds both `ethersrv-linux` and `rtnedfsd`.
+- `etherdudp.c`: UDP listener, packet parser, session placeholder, HELLO/PING handling, and clear TODOs.
+- `Makefile`: builds both `ethersrv-linux` and `etherdudp`.
 
 The next development step is to extract the EtherDFS request processor from `ethersrv-linux.c` into a reusable core module:
 
@@ -77,7 +77,7 @@ Then both servers can call the same logic:
 
 ```text
 ethersrv-linux.c -> raw Ethernet EDF5 transport
-rtnedfsd.c       -> UDP/IP Retronet transport
+etherdudp.c      -> UDP/IP Retronet transport
 ```
 
 ## Intended future flow
@@ -87,10 +87,10 @@ rtnedfsd.c       -> UDP/IP Retronet transport
 2. RTNLOGIN authenticates and receives a session_id.
 3. RTNDFS mounts a DOS drive.
 4. RTNDFS sends EtherDFS requests inside UDP REDF packets.
-5. rtnedfsd validates session_id + MAC.
-6. rtnedfsd resolves the Linux root path for the user and requested drive.
+5. etherdudp validates session_id + MAC.
+6. etherdudp resolves the Linux root path for the user and requested drive.
 7. The shared EtherDFS core performs open/read/write/find/delete operations.
-8. rtnedfsd sends the response back through UDP.
+8. etherdudp sends the response back through UDP.
 ```
 
 ## Initial test
@@ -104,7 +104,7 @@ make
 Run the UDP skeleton:
 
 ```sh
-./rtnedfsd -f -p 4565 /srv/retronet/users/demo
+./etherdudp -f -p 4565 /srv/retronet/users/demo
 ```
 
 At this point it is only a transport skeleton. It will not mount a DOS drive until the DOS client and shared EtherDFS core are implemented.

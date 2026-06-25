@@ -1,5 +1,5 @@
 /*
- * rtnedfsd - Retronet EtherDFS-over-UDP service skeleton
+ * etherdudp - Retronet EtherDFS-over-UDP service skeleton
  *
  * This daemon is intentionally separate from ethersrv-linux.  The classic
  * server continues to handle raw Ethernet EtherDFS frames, while this file
@@ -93,10 +93,10 @@ static char *printmac(const unsigned char *b) {
 }
 
 static void help(void) {
-  printf("rtnedfsd version " PVER "\n"
+  printf("etherdudp version " PVER "\n"
          "Retronet EtherDFS-over-UDP service skeleton\n"
          "\n"
-         "usage: rtnedfsd [options] rootpath1 [rootpath2] ... [rootpathN]\n"
+         "usage: etherdudp [options] rootpath1 [rootpath2] ... [rootpathN]\n"
          "\n"
          "Options:\n"
          "  -f        Keep in foreground; accepted for symmetry with ethersrv-linux\n"
@@ -213,7 +213,7 @@ static int handle_packet(int sock, const struct sockaddr_in *peer,
       respinfo.session_id = make_session_id(peer, req);
     }
 
-    msg = "HELLO_OK rtnedfsd skeleton";
+    msg = "HELLO_OK etherdudp skeleton";
     outlen = build_packet(outbuf, RTN_TYPE_HELLO_OK, &respinfo,
                           (const unsigned char *)msg, (uint16_t)strlen(msg));
     if (outlen < 0) return(-1);
@@ -315,7 +315,7 @@ int main(int argc, char **argv) {
     return(1);
   }
 
-  printf("rtnedfsd listening on UDP port %u\n", port);
+  printf("etherdudp listening on UDP port %u\n", port);
   for (i = 2; i < 26; i++) {
     if (root[i] == NULL) break;
     printf("Future drive %c: mapped to %s\n", 'A' + i, root[i]);
